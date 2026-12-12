@@ -13,10 +13,8 @@ jobs:
         os: [ubuntu-latest]
         crystal:
           - latest
-          - nightly
     runs-on: ${{ matrix.os }}
     container: crystallang/crystal:${{ matrix.crystal }}-alpine
-    continue-on-error: ${{ matrix.crystal == 'nightly' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
