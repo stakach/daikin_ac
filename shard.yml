@@ -1,0 +1,15 @@
+name: daikin_ac
+version: 0.1.0
+
+description: Local network control of Daikin air conditioners via their Wi-Fi adapter
+
+authors:
+  - Stephen von Takach <steve@place.technology>
+
+crystal: ">= 1.0.0"
+
+development_dependencies:
+  ameba:
+    github: crystal-ameba/ameba
+
+license: MIT
