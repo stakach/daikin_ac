@@ -1,5 +1,5 @@
 name: daikin_ac
-version: 0.1.0
+version: 0.1.1
 
 description: Local network control of Daikin air conditioners via their Wi-Fi adapter
 

@@ -119,3 +119,28 @@ describe DaikinAC::Client do
     end
   end
 end
+
+describe "DaikinAC::Client after a broken reply" do
+  it "raises ConnectionError for a reply that isn't HTTP, then reconnects" do
+    server = TCPServer.new("127.0.0.1", 0)
+    replies = Channel(String).new(2)
+    replies.send "garbage from a half reset connection\r\n\r\n"
+    replies.send "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nret=OK"
+    spawn do
+      2.times do
+        client = server.accept? || break
+        client.gets("\r\n\r\n")
+        client.print replies.receive
+        client.close
+      end
+    end
+
+    client = DaikinAC::Client.new("127.0.0.1", tls: false, port: server.local_address.port)
+    expect_raises(DaikinAC::ConnectionError, /sent an invalid reply: /) do
+      client.request("/common/basic_info")
+    end
+    client.request("/common/basic_info").ok?.should be_true
+  ensure
+    server.try &.close
+  end
+end

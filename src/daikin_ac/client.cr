@@ -283,12 +283,27 @@ module DaikinAC
             break {response.status_code, response.body}
           rescue error : IO::Error
             # adapters drop idle keep-alive connections, reconnect once
-            @http.try &.close
-            @http = nil
+            reset_connection
             raise error if attempt > 1
+          rescue error : OpenSSL::Error
+            reset_connection
+            raise error
+          rescue error
+            # HTTP::Client raises a plain Exception for a reply that isn't valid
+            # HTTP, which leaves the connection in an unknown state
+            reset_connection
+            raise ConnectionError.new("#{@host} sent an invalid reply: #{error.message}", cause: error)
           end
         end
       end
+    end
+
+    private def reset_connection : Nil
+      @http.try &.close
+    rescue
+      # closing a broken connection can fail too, it's dropped either way
+    ensure
+      @http = nil
     end
 
     private def http : HTTP::Client

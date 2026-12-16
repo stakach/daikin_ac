@@ -3,6 +3,12 @@ module DaikinAC
   class Error < Exception
   end
 
+  # The adapter's reply wasn't valid HTTP, as happens when a connection breaks
+  # mid-reply, for example while the network restarts. The connection is
+  # dropped, so the next request opens a new one.
+  class ConnectionError < Error
+  end
+
   # The adapter refused the request with `403 Forbidden`.
   #
   # Adapters that use HTTPS (BRP072C and newer) only answer clients whose
