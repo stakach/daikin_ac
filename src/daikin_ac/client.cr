@@ -27,9 +27,13 @@ module DaikinAC
     # The TLS context used when none is given: no certificate verification,
     # TLS 1.2 only (adapters don't support 1.3 and parsing the larger 1.3
     # client hello slows the handshake) and cheaper ciphers preferred.
+    #
+    # Older adapter firmware, such as 1_16_0, doesn't support secure
+    # renegotiation (RFC 5746), which OpenSSL 3 refuses to connect to unless
+    # legacy servers are allowed.
     def self.default_tls_context : OpenSSL::SSL::Context::Client
       context = OpenSSL::SSL::Context::Client.insecure
-      context.add_options(OpenSSL::SSL::Options::NO_TLS_V1_3)
+      context.add_options(OpenSSL::SSL::Options::NO_TLS_V1_3 | OpenSSL::SSL::Options::LEGACY_SERVER_CONNECT)
       context.ciphers = FAST_CIPHERS
       context
     end

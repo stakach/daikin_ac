@@ -117,7 +117,9 @@ The adapters close the connection after every response, so each call costs a
 TLS handshake on HTTPS adapters. The default TLS context limits the
 connection to TLS 1.2 and prefers RSA key exchange, which brings a request
 from around 1 second to around 0.6 seconds. The adapter certificate is
-self-signed and is not verified. Pass `tls_context:` to use your own.
+self-signed and is not verified. It also connects to older adapter firmware
+that doesn't support secure renegotiation, which OpenSSL 3 refuses by
+default. Pass `tls_context:` to use your own.
 
 `set` reads the current settings before writing, so it makes two requests.
 

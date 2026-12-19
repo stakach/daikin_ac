@@ -13,6 +13,12 @@ describe DaikinAC::Client do
     DaikinAC::Client.new("10.0.0.1", uuid: "7B9C9A47-C9C6-4EE1-9063-848E67CC7EDD").uuid.should eq "7b9c9a47c9c64ee19063848e67cc7edd"
   end
 
+  it "connects to adapters without secure renegotiation by default" do
+    options = DaikinAC::Client.default_tls_context.options
+    expected = OpenSSL::SSL::Options::LEGACY_SERVER_CONNECT | OpenSSL::SSL::Options::NO_TLS_V1_3
+    (options & expected).should eq expected
+  end
+
   it "reads the unit state" do
     with_adapter do |adapter|
       client = adapter.client
