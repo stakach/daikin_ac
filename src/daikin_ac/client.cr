@@ -1,5 +1,5 @@
 module DaikinAC
-  # A client for one Daikin Wi-Fi adapter.
+  # A client for one Daikin Wi-Fi adapter. Use `AirBase` for ducted systems.
   #
   # Older adapters (BRP069 series) speak plain HTTP with no authentication.
   # Newer adapters (BRP072C and later) only answer over HTTPS and require the
@@ -238,10 +238,13 @@ module DaikinAC
 
     # Performs a raw request against the adapter and returns the parsed response.
     #
+    # *params* given as a `String` are sent as they are, so must already be encoded.
+    #
     # Raises `AuthenticationError` on `403`, `HTTPError` on other non-200
     # statuses and `ResponseError` when `ret` is not `OK`.
-    def request(path : String, params : Hash(String, String)? = nil, *, retry_auth : Bool = true) : Response
-      resource = params && !params.empty? ? "#{path}?#{URI::Params.encode(params)}" : path
+    def request(path : String, params : Hash(String, String) | String? = nil, *, retry_auth : Bool = true) : Response
+      query = params.is_a?(Hash) ? URI::Params.encode(params) : params
+      resource = query && !query.empty? ? "#{path}?#{query}" : path
       status, body = perform(resource)
 
       if status == 403

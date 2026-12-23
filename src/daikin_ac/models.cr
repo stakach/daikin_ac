@@ -60,8 +60,9 @@ module DaikinAC
   # Current settings from `/aircon/get_control_info`
   struct ControlInfo
     getter raw : Response
+    getter protocol : Protocol
 
-    def initialize(@raw : Response)
+    def initialize(@raw : Response, @protocol : Protocol = Protocol::Standard)
     end
 
     def power? : Bool
@@ -69,7 +70,13 @@ module DaikinAC
     end
 
     def mode : Mode
-      Mode.from_code(raw["mode"])
+      Mode.from_code(raw["mode"], protocol)
+    end
+
+    # What a ducted unit is doing right now, which in `Mode::Auto` is either
+    # `Mode::Heat` or `Mode::Cool`. `nil` on adapters that don't report it.
+    def operating_mode : Mode?
+      raw["operate"]?.try { |code| Mode.from_code(code, protocol) }
     end
 
     # Target temperature in °C, `nil` in modes without one (fan, dry)
@@ -83,7 +90,19 @@ module DaikinAC
     end
 
     def fan_rate : FanRate
-      FanRate.from_code(raw["f_rate"])
+      FanRate.from_code(raw["f_rate"], protocol)
+    end
+
+    # Whether a ducted unit's fan runs at `#fan_rate` only on demand, stopping
+    # once the set point is reached (`f_auto`). Shown as "Low/Auto" and so on by
+    # Daikin's app. This is separate from `FanRate::Auto`, where the unit picks the speed.
+    def fan_auto? : Bool
+      raw.bool("f_auto")
+    end
+
+    # Whether a ducted unit is in airside fan mode (`f_airside`)
+    def airside? : Bool
+      raw.bool("f_airside")
     end
 
     def fan_direction : FanDirection
@@ -109,12 +128,12 @@ module DaikinAC
 
     # The target temperature the unit remembers for *mode* (`dtN`), as sent to the adapter
     def remembered_temperature(mode : Mode) : String?
-      raw["dt#{mode.code}"]?
+      raw["dt#{mode.code(protocol)}"]?
     end
 
     # The target humidity the unit remembers for *mode* (`dhN`), as sent to the adapter
     def remembered_humidity(mode : Mode) : String?
-      raw["dh#{mode.code}"]?
+      raw["dh#{mode.code(protocol)}"]?
     end
   end
 
@@ -186,6 +205,103 @@ module DaikinAC
     # Whether the unit reports energy use split by heating and cooling (`Client#day_power`)
     def separate_energy_reporting? : Bool
       raw.bool("en_ipw_sep")
+    end
+
+    # Number of zones a ducted unit controls, 0 without a zone controller
+    def zone_count : Int32
+      raw.int?("en_zone") || 0
+    end
+
+    # Whether zones have their own set points ("linear zone control"). The
+    # dampers then manage the airflow, so the fan rate may not be adjustable.
+    def zone_temperatures_supported? : Bool
+      raw.bool("en_linear_zone")
+    end
+
+    # Whether a ducted unit has `Mode::Auto`
+    def auto_mode_supported? : Bool
+      raw.bool("en_auto")
+    end
+
+    # Whether a ducted unit has `Mode::Dry`
+    def dry_mode_supported? : Bool
+      raw.bool("en_dry")
+    end
+
+    # Number of fixed fan speeds a ducted unit has
+    def fan_rate_steps : Int32?
+      raw.int?("frate_steps")
+    end
+
+    # Whether a ducted unit reports automatic fan support
+    def fan_auto_supported? : Bool
+      raw.bool("en_frate_auto")
+    end
+
+    # Set points a ducted unit accepts when cooling, in °C
+    def cooling_range : Range(Float64, Float64)?
+      temperature_range("cool")
+    end
+
+    # Set points a ducted unit accepts when heating, in °C
+    def heating_range : Range(Float64, Float64)?
+      temperature_range("heat")
+    end
+
+    private def temperature_range(prefix : String) : Range(Float64, Float64)?
+      low = raw.float?("#{prefix}_l")
+      high = raw.float?("#{prefix}_h")
+      low..high if low && high
+    end
+  end
+
+  # One zone of a ducted system
+  record Zone,
+    # Position on the zone controller, starting from 1
+    number : Int32,
+    # Name given to the zone on the wall controller
+    name : String,
+    # Whether the zone's damper is open
+    on : Bool,
+    # Set point when cooling in °C, `nil` without `ModelInfo#zone_temperatures_supported?`
+    cooling_temperature : Float64? = nil,
+    # Set point when heating in °C, `nil` without `ModelInfo#zone_temperatures_supported?`
+    heating_temperature : Float64? = nil do
+    def on? : Bool
+      on
+    end
+  end
+
+  # Zones of a ducted system, from `/aircon/get_zone_setting`
+  struct ZoneInfo
+    getter raw : Response
+
+    def initialize(@raw : Response)
+    end
+
+    # The zones in use. The adapter always lists 8, so this leaves out those
+    # beyond *count*, and those with a blank or `-` placeholder name.
+    def zones(count : Int32? = nil) : Array(Zone)
+      states = values("zone_onoff")
+      cooling = values("lztemp_c")
+      heating = values("lztemp_h")
+
+      zones = [] of Zone
+      values("zone_name").each_with_index do |name, index|
+        break if count && index >= count
+        state = states[index]? || break
+        name = name.strip
+        next if name.empty? || name == "-"
+        zones << Zone.new(index + 1, name, state == "1", cooling[index]?.try(&.to_f?), heating[index]?.try(&.to_f?))
+      end
+      zones
+    end
+
+    # Splits one of the adapter's percent encoded, `;` separated lists
+    def values(key : String) : Array(String)
+      value = raw.decoded?(key)
+      return [] of String if value.nil? || value.empty?
+      value.split(';')
     end
   end
 

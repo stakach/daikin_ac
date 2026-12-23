@@ -2,9 +2,14 @@ require "./spec_helper"
 
 # Read only checks against a real adapter, run with:
 # DAIKIN_HOST=192.168.1.50 DAIKIN_KEY=0123456789012 crystal spec
+# DAIKIN_HOST=192.168.1.52 DAIKIN_AIRBASE=1 crystal spec
 if host = ENV["DAIKIN_HOST"]?
   describe "live adapter #{host}" do
-    client = DaikinAC::Client.new(host, key: ENV["DAIKIN_KEY"]?, uuid: ENV["DAIKIN_UUID"]?)
+    client = if ENV["DAIKIN_AIRBASE"]? == "1"
+               DaikinAC::AirBase.new(host)
+             else
+               DaikinAC::Client.new(host, key: ENV["DAIKIN_KEY"]?, uuid: ENV["DAIKIN_UUID"]?)
+             end
 
     it "reads the unit state" do
       client.basic_info.type.should eq "aircon"
@@ -22,6 +27,16 @@ if host = ENV["DAIKIN_HOST"]?
       after.power?.should eq before.power?
       after.mode.should eq before.mode
       after.target_temperature.should eq before.target_temperature
+    end
+
+    if client.is_a?(DaikinAC::AirBase)
+      it "writes back a zone unchanged" do
+        before = client.zones
+        if zone = before.first?
+          client.set_zone(zone.number, on: zone.on?)
+          client.zones.should eq before
+        end
+      end
     end
   end
 end
