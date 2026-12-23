@@ -5,7 +5,8 @@
 Local network control of Daikin air conditioners via their Wi-Fi adapter, for Crystal lang.
 
 Supports the BRP069 series adapters (plain HTTP) and the newer BRP072C series
-adapters (HTTPS, with a registered client UUID). The protocol follows
+adapters (HTTPS, with a registered client UUID), as well as the BRP15B61
+"AirBase" adapter used with ducted systems, including zones. The protocol follows
 [homebridge-daikin-local](https://github.com/cbrandlehner/homebridge-daikin-local).
 
 ## Installation
@@ -101,6 +102,36 @@ client.set_special_mode(:powerful, true)
 | ------ | --------- | -------------- | ------------- |
 | `Auto`, `Dry`, `Cool`, `Heat`, `Fan` | `Auto`, `Silence`, `Level1`..`Level5` | `Stop`, `Vertical`, `Horizontal`, `Both` | `Powerful`, `Econo`, `Streamer` |
 
+### Ducted systems
+
+Ducted systems with a BRP15B61 (AirBase) adapter use `DaikinAC::AirBase`, a
+`Client` with the same methods plus zones. No key is needed.
+
+```crystal
+client = DaikinAC::AirBase.new("192.168.1.52")
+client.set(power: true, mode: :cool, target_temperature: 23.0) # rounded to the nearest 1°C
+client.control_info.operating_mode # => DaikinAC::Mode::Cool, what auto mode is doing
+
+client.zones # => [DaikinAC::Zone(@number=1, @name="Living", @on=true, ...), ...]
+client.set_zone(1, on: true)
+
+# on units with model_info.zone_temperatures_supported?
+client.set_zone(1, cooling_temperature: 23.0, heating_temperature: 20.0)
+```
+
+What differs from split systems:
+
+* `FanRate` `Level1`, `Level3` and `Level5` are low, medium and high. There is no `Silence`.
+* `fan_auto` is separate from `FanRate::Auto`: the fan runs at the chosen speed but
+  stops once the set point is reached. Change it with `client.set(fan_auto: true)`.
+* `model_info` also reports `zone_count`, `auto_mode_supported?`, `dry_mode_supported?`,
+  `fan_rate_steps`, `fan_auto_supported?`, `cooling_range` and `heating_range`.
+* There is no energy use, and no special modes.
+* The adapter accepts closing every zone, so check what your ductwork allows.
+
+The older SkyFi adapter (BRP15A61), which uses a password and port 2000, speaks an
+unrelated protocol and isn't supported.
+
 ### Errors
 
 All errors inherit from `DaikinAC::Error`:
@@ -139,12 +170,14 @@ checks plus a no-op write against a real unit:
 
 ```sh
 DAIKIN_HOST=192.168.1.51 DAIKIN_KEY=0123456789012 crystal spec
+DAIKIN_HOST=192.168.1.52 DAIKIN_AIRBASE=1 crystal spec # ducted
 ```
 
 `examples/status.cr` prints the state of a unit:
 
 ```sh
 crystal run examples/status.cr -- 192.168.1.51 0123456789012
+crystal run examples/status.cr -- 192.168.1.52 airbase
 ```
 
 ## Contributing
